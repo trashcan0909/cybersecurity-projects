@@ -1,0 +1,98 @@
+# ©AngelaMos | 2026
+# prod.nginx
+
+user nginx;
+worker_processes auto;
+error_log /var/log/nginx/error.log warn;
+pid /var/run/nginx.pid;
+
+events {
+    worker_connections 4096;
+}
+
+http {
+    include /etc/nginx/mime.types;
+    include /etc/nginx/http.conf;
+    default_type application/octet-stream;
+
+    access_log /var/log/nginx/access.log main_timed;
+
+    sendfile on;
+    tcp_nopush on;
+    keepalive_timeout 65;
+    server_tokens off;
+
+    client_max_body_size 1m;
+    client_body_timeout 12s;
+    client_header_timeout 12s;
+    send_timeout 10s;
+
+    gzip on;
+    gzip_vary on;
+    gzip_proxied any;
+    gzip_comp_level 6;
+    gzip_min_length 256;
+    gzip_types
+        text/plain
+        text/css
+        application/json
+        application/javascript
+        text/javascript
+        application/manifest+json
+        image/svg+xml;
+
+    server {
+        listen 80;
+        listen [::]:80;
+        server_name _;
+
+        root /usr/share/nginx/html;
+        index index.html;
+
+        include /etc/nginx/security.conf;
+
+        # Any page of this site can read the keys in the browser. The sandbox
+        # in this location and the next one takes that away from pages that
+        # come from the backend
+        location = /ws {
+            limit_conn conn_limit 20;
+            include /etc/nginx/security.conf;
+            add_header Content-Security-Policy "sandbox" always;
+            include /etc/nginx/proxy.conf;
+            proxy_pass http://backend;
+            proxy_read_timeout 3600s;
+            proxy_send_timeout 3600s;
+        }
+
+        # The trailing slashes strip /api before the request is passed on
+        location /api/ {
+            limit_req zone=api_limit burst=20 nodelay;
+            limit_conn conn_limit 20;
+            include /etc/nginx/security.conf;
+            add_header Content-Security-Policy "sandbox" always;
+            include /etc/nginx/proxy.conf;
+            proxy_pass http://backend/;
+            proxy_read_timeout 30s;
+        }
+
+        # Vite puts a content hash in these names, so they never go stale
+        location /assets/ {
+            include /etc/nginx/security.conf;
+            add_header Cache-Control "public, max-age=31536000, immutable";
+            access_log off;
+            try_files $uri =404;
+        }
+
+        location = /healthz {
+            access_log off;
+            default_type text/plain;
+            return 200 "healthy\n";
+        }
+
+        location / {
+            include /etc/nginx/security.conf;
+            add_header Cache-Control "no-cache";
+            try_files $uri /index.html;
+        }
+    }
+}

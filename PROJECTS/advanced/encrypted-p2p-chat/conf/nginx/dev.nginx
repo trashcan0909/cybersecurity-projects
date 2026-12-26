@@ -1,0 +1,48 @@
+# ©AngelaMos | 2026
+# dev.nginx
+
+user nginx;
+worker_processes 1;
+error_log /var/log/nginx/error.log info;
+pid /var/run/nginx.pid;
+
+events {
+    worker_connections 1024;
+}
+
+http {
+    include /etc/nginx/mime.types;
+    include /etc/nginx/http.conf;
+    default_type application/octet-stream;
+
+    access_log /var/log/nginx/access.log main_timed;
+
+    upstream frontend {
+        server frontend:5173;
+    }
+
+    server {
+        listen 80;
+        listen [::]:80;
+        server_name _;
+
+        location = /ws {
+            include /etc/nginx/proxy.conf;
+            proxy_pass http://backend;
+            proxy_read_timeout 3600s;
+            proxy_send_timeout 3600s;
+        }
+
+        # The trailing slashes strip /api before the request is passed on
+        location /api/ {
+            include /etc/nginx/proxy.conf;
+            proxy_pass http://backend/;
+        }
+
+        location / {
+            include /etc/nginx/proxy.conf;
+            proxy_pass http://frontend;
+            proxy_read_timeout 3600s;
+        }
+    }
+}

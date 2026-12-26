@@ -1,0 +1,151 @@
+# ©AngelaMos | 2026
+# justfile
+
+set shell := ["bash", "-uc"]
+
+prod := "docker compose --env-file .env"
+dev := "docker compose -f dev.compose.yml --env-file .env.development"
+
+default:
+    @just --list --unsorted
+
+# =============================================================================
+# Setup
+# =============================================================================
+
+[doc('Install dependencies and create the env files')]
+[group('setup')]
+setup: env
+    cd backend && uv sync
+    cd frontend && pnpm install
+
+[doc('Create env files that do not exist yet, with fresh production secrets')]
+[group('setup')]
+env:
+    @test -f .env.development || cp .env.development.example .env.development
+    @test -f .env || awk -v pg="$(openssl rand -hex 32)" -v sr="$(openssl rand -hex 32)" \
+        '/^POSTGRES_PASSWORD=/ {$0 = "POSTGRES_PASSWORD=" pg} \
+         /^SURREAL_PASSWORD=/ {$0 = "SURREAL_PASSWORD=" sr} \
+         {print}' .env.example > .env
+    @echo "Ready: .env and .env.development"
+
+# =============================================================================
+# Checks
+# =============================================================================
+
+[group('check')]
+lint:
+    cd backend && uv run ruff check .
+    cd backend && uv run mypy app
+    cd frontend && pnpm lint && pnpm lint:eslint && pnpm typecheck
+
+[group('check')]
+test: test-backend test-frontend
+
+[group('check')]
+test-backend *ARGS:
+    cd backend && uv run pytest {{ARGS}}
+
+[group('check')]
+test-frontend *ARGS:
+    cd frontend && pnpm test {{ARGS}}
+
+[doc('Run the backend tests against the databases of the running dev stack')]
+[group('check')]
+test-databases:
+    cd backend && set -a && source ../.env.development && set +a && \
+        TEST_POSTGRES_URL="postgresql+asyncpg://$POSTGRES_USER:$POSTGRES_PASSWORD@localhost:$POSTGRES_HOST_PORT/$POSTGRES_DB" \
+        SURREAL_URL="ws://localhost:$SURREAL_HOST_PORT" uv run pytest
+
+[group('check')]
+check: lint test
+
+# =============================================================================
+# Development
+# =============================================================================
+
+[doc('Start the dev stack on http://localhost:38181')]
+[group('dev')]
+dev-up *ARGS: env
+    {{dev}} up --build {{ARGS}}
+
+[group('dev')]
+dev-start *ARGS: env
+    {{dev}} up --build -d {{ARGS}}
+
+[group('dev')]
+dev-down *ARGS:
+    {{dev}} down {{ARGS}}
+
+[group('dev')]
+dev-logs *SERVICE:
+    {{dev}} logs -f {{SERVICE}}
+
+[group('dev')]
+dev-ps:
+    {{dev}} ps
+
+[group('dev')]
+dev-shell SERVICE='backend':
+    {{dev}} exec {{SERVICE}} /bin/sh
+
+[confirm('Delete the dev databases?')]
+[group('dev')]
+dev-reset:
+    {{dev}} down -v
+
+# =============================================================================
+# Production
+# =============================================================================
+
+[doc('Start the production stack on http://localhost:38180')]
+[group('prod')]
+up *ARGS: env
+    {{prod}} up --build {{ARGS}}
+
+[group('prod')]
+start *ARGS: env
+    {{prod}} up --build -d {{ARGS}}
+
+[group('prod')]
+down *ARGS:
+    {{prod}} down {{ARGS}}
+
+[group('prod')]
+logs *SERVICE:
+    {{prod}} logs -f {{SERVICE}}
+
+[group('prod')]
+ps:
+    {{prod}} ps
+
+[group('prod')]
+shell SERVICE='backend':
+    {{prod}} exec {{SERVICE}} /bin/sh
+
+# =============================================================================
+# Migrations
+# =============================================================================
+
+[doc('Write a migration for model changes, using the running dev stack')]
+[group('db')]
+migration MESSAGE:
+    {{dev}} exec backend alembic revision --autogenerate -m "{{MESSAGE}}"
+
+[doc('Apply migrations now, which every start of the backend also does')]
+[group('db')]
+migrate REVISION='head':
+    {{dev}} exec backend alembic upgrade {{REVISION}}
+
+[group('db')]
+rollback:
+    {{dev}} exec backend alembic downgrade -1
+
+[doc('Fail if the models and the migrations disagree')]
+[group('db')]
+migration-check:
+    {{dev}} exec backend alembic check
+
+[group('db')]
+db-history:
+    {{dev}} exec backend alembic history --verbose
