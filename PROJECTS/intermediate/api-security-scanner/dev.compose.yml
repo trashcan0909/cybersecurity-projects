@@ -6,7 +6,7 @@ name: apisec-dev
 services:
   # PostgreSQL Database
   db:
-    image: postgres:18-alpine
+    image: postgres:19-alpine
     container_name: apisec_db_dev
     environment:
       POSTGRES_USER: ${POSTGRES_USER:-apiuser}

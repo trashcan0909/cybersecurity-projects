@@ -5,7 +5,7 @@ name: monitor-dev
 
 services:
   nginx:
-    image: nginx:1.29-alpine
+    image: nginx:1.31-alpine
     container_name: monitor-dev-nginx
     ports:
       - "${NGINX_HOST_PORT:-8432}:80"
@@ -74,7 +74,7 @@ services:
     restart: unless-stopped
 
   postgres:
-    image: postgres:18-alpine
+    image: postgres:19-alpine
     container_name: monitor-dev-postgres
     ports:
       - "${POSTGRES_HOST_PORT:-4432}:5432"
@@ -95,7 +95,7 @@ services:
     restart: unless-stopped
 
   redis:
-    image: redis:7-alpine
+    image: redis:8-alpine
     container_name: monitor-dev-redis
     ports:
       - "${REDIS_HOST_PORT:-6432}:6379"
