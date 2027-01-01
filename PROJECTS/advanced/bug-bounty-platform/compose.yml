@@ -73,7 +73,7 @@ services:
 
   # PostgreSQL DB
   db:
-    image: postgres:18-alpine
+    image: postgres:19-alpine
     container_name: ${APP_NAME:-template}-db
     ports:
       - "${POSTGRES_HOST_PORT:-3420}:5432"
@@ -103,7 +103,7 @@ services:
 
   # Redis
   redis:
-    image: redis:7-alpine
+    image: redis:8-alpine
     container_name: ${APP_NAME:-template}-redis
     ports:
       - "${REDIS_HOST_PORT:-6420}:6379"
